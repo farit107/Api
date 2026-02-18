@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Lab 5 - Exercise 2</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4.10.1/dist/full.min.css" rel="stylesheet" />
+</head>
+
+<body class="bg-base-200 min-h-screen flex items-center justify-center">
+
+  <div class="card bg-base-100 shadow-xl w-96 p-6">
+
+    <h2 class="text-xl font-bold text-primary mb-4">Location Selector</h2>
+
+    <div class="mb-3">
+      <label class="label"><span class="label-text font-semibold">Province</span></label>
+      <select id="province" class="select select-bordered w-full">
+        <option value="">Select Province</option>
+      </select>
+    </div>
+
+    
+    <div class="mb-3">
+      <label class="label"><span class="label-text font-semibold">District</span></label>
+      <select id="district" class="select select-bordered w-full" disabled>
+        <option value="">Select District</option>
+      </select>
+    </div>
+
+    
+    <div class="mb-3">
+      <label class="label"><span class="label-text font-semibold">Commune</span></label>
+      <select id="commune" class="select select-bordered w-full" disabled>
+        <option value="">Select Commune</option>
+      </select>
+    </div>
+
+
+    <div class="mb-4">
+      <label class="label"><span class="label-text font-semibold">Village</span></label>
+      <select id="village" class="select select-bordered w-full" disabled>
+        <option value="">Select Village</option>
+      </select>
+    </div>
+
+    <!-- Submit and Reset buttons -->
+    <div class="flex justify-end gap-2">
+      <button onclick="resetForm()" class="btn btn-ghost">Reset</button>
+      <button onclick="submitForm()" class="btn btn-primary">Submit</button>
+    </div>
+
+    <!-- Result box (hidden by default, shown after Submit) -->
+    <div id="result" class="hidden mt-4 p-3 bg-green-100 border border-green-400 rounded text-sm text-green-800">
+    </div>
+
+  </div>
+
+
+  <script>
+
+   
+    const API_BASE = "https://corsproxy.io/?https://cambo-gazetteer.manethpak.dev/api/v1";
+
+
+  
+    const provinceSelect = document.getElementById("province");
+    const districtSelect = document.getElementById("district");
+    const communeSelect  = document.getElementById("commune");
+    const villageSelect  = document.getElementById("village");
+
+
+
+    fetch(API_BASE + "/provinces")
+      .then(function(res) {
+        return res.json(); // convert raw response to JSON object
+      })
+      .then(function(data) {
+        // The API may wrap results in data.data or data.result or just be an array.
+        // We check all possibilities so it works no matter the structure.
+        var provinces = data.data || data.result || data;
+
+        // 👇 Open browser DevTools (F12) → Console tab to see the raw data
+        console.log("Raw API response:", data);
+        console.log("First province object:", provinces[0]);
+
+        // Loop through each province and add it as an <option> in the dropdown
+        provinces.forEach(function(province) {
+          var option = document.createElement("option"); // create <option>
+          option.value = getId(province);                // use getId() — handles any field name
+          option.text  = getLabel(province);             // display text (see getLabel helper below)
+          provinceSelect.appendChild(option);            // add to dropdown
+        });
+      });
+
+
+   
+    provinceSelect.onchange = function() {
+
+      var provinceId = provinceSelect.value; // get the selected province ID
+
+      // Reset District, Commune, Village back to default and disable them
+      resetDropdown(districtSelect, "Select District");
+      resetDropdown(communeSelect,  "Select Commune");
+      resetDropdown(villageSelect,  "Select Village");
+
+      // If user picked the blank option, stop here
+      if (provinceId === "") return;
+
+      // Fetch districts for the selected province
+      // URL: /districts?province=ID_HERE
+      fetch(API_BASE + "/districts?province=" + provinceId)
+        .then(function(res) {
+          console.log("District response status:", res.status); // should be 200
+          return res.json();
+        })
+        .then(function(data) {
+          // 👇 Check console to see the exact structure the API returns
+          console.log("District raw data:", data);
+          console.log("District first item:", Array.isArray(data) ? data[0] : (data.data ? data.data[0] : data));
+
+          var districts = data.data || data.result || data;
+
+          if (!districts || districts.length === 0) {
+            console.warn("No districts found for province ID:", provinceId);
+            return;
+          }
+
+          // Fill the district dropdown with results
+          fillDropdown(districtSelect, districts);
+
+          // Enable the district dropdown so user can now click it
+          districtSelect.disabled = false;
+        })
+        .catch(function(error) {
+          // This runs if the fetch itself failed (network error, CORS block, etc.)
+          console.error("District fetch error:", error);
+        });
+    };
+
+
+
+    districtSelect.onchange = function() {
+
+      var districtId = districtSelect.value;
+
+      // Reset Commune and Village
+      resetDropdown(communeSelect, "Select Commune");
+      resetDropdown(villageSelect, "Select Village");
+
+      if (districtId === "") return;
+
+      // Fetch communes for the selected district
+      // URL: /communes?district=ID_HERE
+      fetch(API_BASE + "/communes?district=" + districtId)
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          var communes = data.data || data.result || data;
+          fillDropdown(communeSelect, communes);
+          communeSelect.disabled = false; // unlock commune dropdown
+        });
+    };
+
+
+
+    communeSelect.onchange = function() {
+
+      var communeId = communeSelect.value;
+
+      // Reset Village
+      resetDropdown(villageSelect, "Select Village");
+
+      if (communeId === "") return;
+
+      // Fetch villages for the selected commune
+      // URL: /villages?commune=ID_HERE
+      fetch(API_BASE + "/villages?commune=" + communeId)
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          var villages = data.data || data.result || data;
+          fillDropdown(villageSelect, villages);
+          villageSelect.disabled = false; // unlock village dropdown
+        });
+    };
+
+
+    function getId(item) {
+      return item.id || item.province_id || item.district_id
+          || item.commune_id || item.village_id || item.code || "";
+    }
+
+
+ 
+    function getLabel(item) {
+      var english = item.name_en || item.latin_name || item.english_name || item.name_latin || "";
+      var khmer   = item.name    || item.name_km    || item.khmer_name   || "";
+
+      if (english && khmer) {
+        return english + " (" + khmer + ")";
+      } else if (english) {
+        return english;
+      } else {
+        return khmer;
+      }
+    }
+
+
+
+    function fillDropdown(selectEl, items) {
+      items.forEach(function(item) {
+        var option = document.createElement("option");
+        option.value = getId(item);   // use getId() to handle any field name
+        option.text  = getLabel(item);
+        selectEl.appendChild(option);
+      });
+    }
+
+
+    function resetDropdown(selectEl, placeholder) {
+      selectEl.innerHTML = "<option value=''>" + placeholder + "</option>"; // wipe and reset
+      selectEl.disabled  = true; // lock it
+    }
+
+
+    function submitForm() {
+      // Must select at least a province
+      if (provinceSelect.value === "") {
+        alert("Please select a Province first.");
+        return;
+      }
+
+      // Get the display text of each selected option
+      var province = provinceSelect.options[provinceSelect.selectedIndex].text;
+      var district = districtSelect.value ? districtSelect.options[districtSelect.selectedIndex].text : "-";
+      var commune  = communeSelect.value  ? communeSelect.options[communeSelect.selectedIndex].text  : "-";
+      var village  = villageSelect.value  ? villageSelect.options[villageSelect.selectedIndex].text  : "-";
+
+      // Show the result box
+      var resultDiv = document.getElementById("result");
+      resultDiv.innerHTML =
+        "<strong>✅ Selected Address:</strong><br>" +
+        "Province: " + province + "<br>" +
+        "District: " + district + "<br>" +
+        "Commune: "  + commune  + "<br>" +
+        "Village: "  + village;
+      resultDiv.classList.remove("hidden");
+    }
+
+    function resetForm() {
+      provinceSelect.value = ""; // reset province to blank
+      resetDropdown(districtSelect, "Select District");
+      resetDropdown(communeSelect,  "Select Commune");
+      resetDropdown(villageSelect,  "Select Village");
+      document.getElementById("result").classList.add("hidden"); // hide result
+    }
+
+  </script>
+
+</body>
+</html>
